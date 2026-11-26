@@ -578,6 +578,7 @@ Mitosiz.Site.Purchase.Index.Controller = function () {
             var items = [
                 { label: 'Nombre del titular', value: delivery.holderName },
                 { label: 'Agencia', value: agencie },
+                { label: 'Ciudad', value: delivery.city },
                 { label: 'Dirección de la agencia', value: delivery.agencyAddress },
                 { label: 'Nombre de quien recoge', value: delivery.nameCollector },
                 { label: 'DNI de quien recoge', value: delivery.dniCollector ? String(delivery.dniCollector) : '' },
