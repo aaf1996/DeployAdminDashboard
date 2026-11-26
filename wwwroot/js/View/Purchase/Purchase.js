@@ -7,6 +7,7 @@ Mitosiz.Site.Purchase.Index.Controller = function () {
         base.Function.clsNumberPaginationModal();
         base.Function.clsUpdateDataClick();
         base.Function.clsDeletePurchaseClick();
+        base.Function.clsViewDeliveryClick();
         base.Control.btnSearch().click(base.Event.btnSearchClick);
         base.Control.btnClear().click(base.Event.btnClearClick);
         base.Control.btnUpdateModal().click(base.Event.btnUpdateModalClick);
@@ -22,7 +23,8 @@ Mitosiz.Site.Purchase.Index.Controller = function () {
         totalPages: 1,
         totalPagesModal: 1,
         sizePagination: 10,
-        sizePaginationModal: 4
+        sizePaginationModal: 4,
+        typeDeliveryDeliveryId: 2
     };
     base.Control = {
         divPagination: function () { return $('#pagination'); },
@@ -51,6 +53,9 @@ Mitosiz.Site.Purchase.Index.Controller = function () {
         btnUpdateModal: function () { return $('#btnUpdateModal'); },
         btnReportPurchase: function () { return $('#btnReportPurchase'); },
         btnReportDetailPurchase: function () { return $('#btnReportDetailPurchase'); },
+        modalDelivery: function () { return $('#modalDelivery'); },
+        titleModalDelivery: function () { return $('#titleModalDelivery'); },
+        divDeliveryContent: function () { return $('#divDeliveryContent'); },
     };
     base.Event = {
         AjaxGetPurchasesAdminSuccess: function (data) {
@@ -175,6 +180,20 @@ Mitosiz.Site.Purchase.Index.Controller = function () {
                 }
             }
         },
+        AjaxGetDeliveryDataByPurchaseIdSuccess: function (data) {
+            if (data && data.isSuccess) {
+                if (data.data) {
+                    base.Function.RenderDeliveryData(data.data);
+                } else {
+                    base.Function.RenderDeliveryMessage('Esta compra no tiene datos de delivery registrados.', false);
+                }
+            } else {
+                base.Function.RenderDeliveryMessage((data && data.message) || 'No se pudieron obtener los datos de delivery.', true);
+            }
+        },
+        AjaxGetDeliveryDataByPurchaseIdError: function () {
+            base.Function.RenderDeliveryMessage('No se pudo conectar con el servidor. Inténtelo nuevamente.', true);
+        },
         btnSearchClick: function () {
             var userId = (base.Control.txtUserId().val() == "") ? 0 : parseInt(base.Control.txtUserId().val());
             var purchaseId = (base.Control.txtPurchaseIdFilter().val() == "") ? 0 : parseInt(base.Control.txtPurchaseIdFilter().val());
@@ -297,6 +316,12 @@ Mitosiz.Site.Purchase.Index.Controller = function () {
             action: Mitosiz.Site.Purchase.Actions.DeletePurchase,
             autoSubmit: false,
             onSuccess: base.Event.AjaxDeletePurchaseSuccess
+        }),
+        AjaxGetDeliveryDataByPurchaseId: new Mitosiz.Site.UI.Web.Components.Ajax({
+            action: Mitosiz.Site.Purchase.Actions.GetDeliveryDataByPurchaseId,
+            autoSubmit: false,
+            onSuccess: base.Event.AjaxGetDeliveryDataByPurchaseIdSuccess,
+            onError: base.Event.AjaxGetDeliveryDataByPurchaseIdError
         }),
     };
     base.Function = {
@@ -454,6 +479,12 @@ Mitosiz.Site.Purchase.Index.Controller = function () {
                 var urlVoucher = 'https://api.yosoymitosis.com/StaticFiles/PaymentImg/' + data.voucher;
                 var styleVoucher = data.voucher == '' ? "display:none;" : "";
                 var styleDelete = data.statusPurchase == 'Evaluación' || data.statusPurchase == 'Validada' ? "display:none;" : "";
+                // Botón de datos de delivery: solo para compras con TypeDeliveryId = 2 (Delivery)
+                var deliveryButton = data.typeDeliveryId === base.Parameters.typeDeliveryDeliveryId
+                    ? '<button type="button" class="btn btn-info shadow btn-s sharp me-1 viewDeliveryData" value="' + data.purchaseId + '" title="Ver datos de delivery">' +
+                        '<i class="fa-solid fa-truck"></i>' +
+                      '</button>'
+                    : '';
                 base.Control.tbodyTable().append('<tr style="text-align: center;">' +
                     '<td>' +
                     '<div class="dropdown">' +
@@ -488,6 +519,8 @@ Mitosiz.Site.Purchase.Index.Controller = function () {
                     '<td>' + data.typePayment + '</td>' +
                     '<td>' + data.statusPurchase + '</td>' +
                     '<td>' + data.shippingStatus + '</td>' +
+                    '<td>' + base.Function.EscapeHtml(data.typeDelivery || '-') + '</td>' +
+                    '<td>' + deliveryButton + '</td>' +
                     '<td>' +
                     '<div style="' + styleVoucher +'">' +
                     '<a href = "' + urlVoucher +'" class= "btn btn-primary shadow btn-s sharp me-1" target="_blank">' +
@@ -527,6 +560,51 @@ Mitosiz.Site.Purchase.Index.Controller = function () {
                     }
                 });
             });
+        },
+        clsViewDeliveryClick: function () {
+            base.Control.tbodyTable().on('click', '.viewDeliveryData', function () {
+                var purchaseId = parseInt($(this).attr('value'), 10);
+                base.Control.titleModalDelivery().text('Datos de Delivery - Compra #' + purchaseId);
+                base.Function.RenderDeliveryMessage('Cargando datos de delivery...', false);
+                base.Control.modalDelivery().modal('show');
+                base.Ajax.AjaxGetDeliveryDataByPurchaseId.data = {
+                    purchaseId: purchaseId
+                };
+                base.Ajax.AjaxGetDeliveryDataByPurchaseId.submit();
+            });
+        },
+        RenderDeliveryData: function (delivery) {
+            var agencie = delivery.agencieName ? delivery.agencieName : ('Agencia #' + delivery.agencieId);
+            var items = [
+                { label: 'Nombre del titular', value: delivery.holderName },
+                { label: 'Agencia', value: agencie },
+                { label: 'Dirección de la agencia', value: delivery.agencyAddress },
+                { label: 'Nombre de quien recoge', value: delivery.nameCollector },
+                { label: 'DNI de quien recoge', value: delivery.dniCollector ? String(delivery.dniCollector) : '' },
+                { label: 'Teléfono', value: delivery.phone }
+            ];
+            var html = '<div class="row">';
+            items.forEach(function (item) {
+                html += '<div class="col-sm-6 mb-3">' +
+                    '<label class="form-label text-muted mb-1">' + item.label + '</label>' +
+                    '<div class="fs-16 text-black">' + (item.value ? base.Function.EscapeHtml(item.value) : '-') + '</div>' +
+                    '</div>';
+            });
+            html += '</div>';
+            base.Control.divDeliveryContent().html(html);
+        },
+        RenderDeliveryMessage: function (message, isError) {
+            base.Control.divDeliveryContent().html('<p class="mb-0 text-center ' + (isError ? 'text-danger' : 'text-muted') + '">' +
+                base.Function.EscapeHtml(message) + '</p>');
+        },
+        // Escapa texto para insertarlo en HTML
+        EscapeHtml: function (value) {
+            return String(value == null ? '' : value)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
         },
         FillDataPurchaseIntoModal: function (purchaseId) {
             base.Ajax.AjaxGetEditPurchaseAndDetail.data = {
