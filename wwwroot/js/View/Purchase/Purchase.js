@@ -154,7 +154,7 @@ Mitosiz.Site.Purchase.Index.Controller = function () {
                     base.Function.GetPurchasesAdmin();
                 }
                 else {
-                    Swal.fire("Oops...", "Ocurrió un error, Por favor intententelo nuevamente", "error") 
+                    Swal.fire("Oops...", data.message || "Ocurrió un error, Por favor intententelo nuevamente", "error") 
                 }
             }
         },
@@ -175,7 +175,7 @@ Mitosiz.Site.Purchase.Index.Controller = function () {
                     base.Function.GetPurchasesAdmin();
                 }
                 else {
-                    Swal.fire("Oops...", "Ocurrió un error, Por favor intententelo nuevamente", "error")
+                    Swal.fire("Oops...", data.message || "Ocurrió un error, Por favor intententelo nuevamente", "error")
                     base.Function.GetPurchasesAdmin();
                 }
             }
