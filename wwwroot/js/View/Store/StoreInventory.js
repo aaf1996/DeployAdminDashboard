@@ -59,7 +59,10 @@ Mitosiz.Site.StoreInventory.Index.Controller = function () {
             }
         },
         AjaxUpdateStockForAdminSuccess: function (data) {
-            if (data) {
+            if (data && !data.isSuccess) {
+                Swal.fire({ title: "Oops...", text: data.message, icon: "error", target: '#modalUpdate' });
+            }
+            else if (data) {
                 $('#tdQuantity' + base.Parameters.storeInventoryIdModal + '').text(data.data);
                 $('#txtInc' + base.Parameters.storeInventoryIdModal + '').val("0");
                 $('#txtDec' + base.Parameters.storeInventoryIdModal + '').val("0");
@@ -345,6 +348,11 @@ Mitosiz.Site.StoreInventory.Index.Controller = function () {
                     '<i class="fa-solid fa-pen-to-square"></i>' +
                     '</a>' +
                     '</div></td>' +
+                    '<td class="column-modal">' +
+                    '<a class="btn btn-success light shadow btn-s sharp" title="Ver historial" target="_blank" href="' +
+                    Mitosiz.Site.StoreInventory.Actions.LogHistoryStock + '?storeId=' + base.Parameters.storeIdModal + '&productName=' + encodeURIComponent(data.productName) + '">' +
+                    '<i class="fa-solid fa-clock-rotate-left"></i>' +
+                    '</a></td>' +
                     '</tr>');
             });
             base.Function.UpdatePaginationModal();
@@ -360,14 +368,49 @@ Mitosiz.Site.StoreInventory.Index.Controller = function () {
             parentElement.on('click', '.btnUptStock', function () {
                 var storeInventoryId = $(this).attr('value');
                 base.Parameters.storeInventoryIdModal = storeInventoryId;
-                base.Ajax.AjaxUpdateStockForAdmin.data = {
-                    freeStock: $("#chk" + storeInventoryId +"").prop("checked"),
-                    increase: $('#txtInc' + storeInventoryId +'').val(),
-                    decrease: $('#txtDec' + storeInventoryId +'').val(),
-                    storeInventoryId: storeInventoryId
-                };
-                base.Ajax.AjaxUpdateStockForAdmin.submit();
+                var increase = $('#txtInc' + storeInventoryId + '').val().trim() || "0";
+                var decrease = $('#txtDec' + storeInventoryId + '').val().trim() || "0";
+                if (!/^\d+$/.test(increase) || !/^\d+$/.test(decrease)) {
+                    Swal.fire({ title: "Oops...", text: "Las cantidades deben ser números enteros positivos.", icon: "error", target: '#modalUpdate' });
+                    return;
+                }
+                var difference = parseInt(increase) - parseInt(decrease);
+                if (difference == 0) {
+                    base.Function.UpdateStock(storeInventoryId, increase, decrease, "");
+                    return;
+                }
+                // target: dentro del modal, para que el campo de texto pueda recibir el foco
+                Swal.fire({
+                    title: (difference > 0 ? "Aumentar " : "Disminuir ") + Math.abs(difference) + (Math.abs(difference) == 1 ? " unidad" : " unidades"),
+                    text: "Indique el motivo del cambio. Quedará en el historial de stock.",
+                    input: "text",
+                    inputPlaceholder: "Motivo",
+                    inputAttributes: { maxlength: 250 },
+                    target: '#modalUpdate',
+                    showCancelButton: true,
+                    confirmButtonColor: "#3085d6",
+                    cancelButtonColor: "#d33",
+                    confirmButtonText: "Actualizar",
+                    cancelButtonText: "Cancelar",
+                    inputValidator: function (value) {
+                        return value && value.trim() ? null : "Debe ingresar el motivo";
+                    }
+                }).then((result) => {
+                    if (result.value) {
+                        base.Function.UpdateStock(storeInventoryId, increase, decrease, result.value.trim());
+                    }
+                });
             });
+        },
+        UpdateStock: function (storeInventoryId, increase, decrease, reason) {
+            base.Ajax.AjaxUpdateStockForAdmin.data = {
+                freeStock: $("#chk" + storeInventoryId + "").prop("checked"),
+                increase: increase,
+                decrease: decrease,
+                storeInventoryId: storeInventoryId,
+                reason: reason
+            };
+            base.Ajax.AjaxUpdateStockForAdmin.submit();
         },
         ShowToastr: function (message) {
             toastr.success(""+message+"", "Excelente", {

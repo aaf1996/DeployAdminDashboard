@@ -24,7 +24,9 @@ Mitosiz.Site.Purchase.Index.Controller = function () {
         totalPagesModal: 1,
         sizePagination: 10,
         sizePaginationModal: 4,
-        typeDeliveryDeliveryId: 2
+        typeDeliveryDeliveryId: 2,
+        originalStoreId: 0,
+        updatedStoreName: ""
     };
     base.Control = {
         divPagination: function () { return $('#pagination'); },
@@ -133,6 +135,7 @@ Mitosiz.Site.Purchase.Index.Controller = function () {
                     base.Control.slcTypePurchase().selectpicker('refresh');
                     base.Control.slcStore().val(data.data.storeId);
                     base.Control.slcStore().selectpicker('refresh');
+                    base.Parameters.originalStoreId = data.data.storeId;
                     //$("#slcTypePayment option:contains('" + data.data.typePayment + "')").prop("selected", true);
                     base.Control.slcTypePayment().val(data.data.typePayment);
                     base.Control.slcTypePayment().selectpicker('refresh');
@@ -149,13 +152,48 @@ Mitosiz.Site.Purchase.Index.Controller = function () {
         AjaxUpdatePurchseForAdminSuccess: function (data) {
             if (data) {
                 if (data.isSuccess) {
-                    Swal.fire("Excelente !!", "La compra fue actualizada !!", "success")
                     base.Control.modalUpdate().modal('hide');
                     base.Function.GetPurchasesAdmin();
+                    var newStoreId = parseInt(base.Ajax.AjaxUpdatePurchseForAdmin.data.storeId);
+                    if (newStoreId != parseInt(base.Parameters.originalStoreId)) {
+                        // Al cambiar de tienda el stock se descuenta aunque no alcance: se avisa cómo quedó
+                        base.Parameters.updatedStoreName = base.Control.slcStore().find('option:selected').text();
+                        base.Ajax.AjaxGetStockForPurchaseProducts.data = {
+                            purchaseId: base.Ajax.AjaxUpdatePurchseForAdmin.data.purchaseId,
+                            storeId: newStoreId
+                        };
+                        base.Ajax.AjaxGetStockForPurchaseProducts.submit();
+                    }
+                    else {
+                        Swal.fire("Excelente !!", "La compra fue actualizada !!", "success");
+                    }
                 }
                 else {
                     Swal.fire("Oops...", data.message || "Ocurrió un error, Por favor intententelo nuevamente", "error") 
                 }
+            }
+        },
+        AjaxGetStockForPurchaseProductsSuccess: function (data) {
+            var negativeStock = data && data.isSuccess ? data.data.filter(function (x) { return x.stock < 0; }) : [];
+            if (data && !data.isSuccess) {
+                Swal.fire("Compra actualizada", "No se pudo consultar el stock de la nueva tienda. Revíselo en Gestionar Stock.", "warning");
+            }
+            else if (negativeStock.length == 0) {
+                Swal.fire("Excelente !!", "La compra fue actualizada !!", "success");
+            }
+            else {
+                var rows = negativeStock.map(function (x) {
+                    return '<tr><td style="text-align:left">' + $('<div>').text(x.productName).html() + (x.freeStock ? '' : ' <small>(sin control de stock)</small>') + '</td>' +
+                        '<td>' + (x.stock + x.quantity) + '</td><td>-' + x.quantity + '</td><td style="color:#d33"><strong>' + x.stock + '</strong></td></tr>';
+                }).join('');
+                Swal.fire({
+                    icon: "warning",
+                    title: "Compra actualizada",
+                    width: 640,
+                    html: '<p>Se descontó el stock en <strong>' + $('<div>').text(base.Parameters.updatedStoreName).html() + '</strong>, pero no alcanzaba. Así quedó:</p>' +
+                        '<div class="table-responsive"><table class="table table-sm"><thead><tr><th style="text-align:left">Producto</th><th>Antes</th><th>Descontado</th><th>Ahora</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+                        '<p class="mb-0">Puede corregirlo en Gestionar Stock.</p>'
+                });
             }
         },
         AjaxGeneratePurchaseReportSuccess: function (data) {
@@ -291,6 +329,11 @@ Mitosiz.Site.Purchase.Index.Controller = function () {
             action: Mitosiz.Site.Purchase.Actions.GetEditPurchaseAndDetail,
             autoSubmit: false,
             onSuccess: base.Event.AjaxGetEditPurchaseAndDetailSuccess
+        }),
+        AjaxGetStockForPurchaseProducts: new Mitosiz.Site.UI.Web.Components.Ajax({
+            action: Mitosiz.Site.Purchase.Actions.GetStockForPurchaseProducts,
+            autoSubmit: false,
+            onSuccess: base.Event.AjaxGetStockForPurchaseProductsSuccess
         }),
         AjaxUpdatePurchseForAdmin: new Mitosiz.Site.UI.Web.Components.Ajax({
             action: Mitosiz.Site.Purchase.Actions.UpdatePurchseForAdmin,
